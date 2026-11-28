@@ -361,6 +361,16 @@ def test_bgp_saved_by_the_package(firewall):
     assert invoke(bgp, timers_updatedelay=30, timers_peerwait=30)["changed"]
 
 
+def test_bgp_asnum_leading_zeros(firewall):
+    result = invoke(bgp, enable=True, asnum="064512")
+    assert result["changed"]
+    assert "asnum='64512'" in result["commands"][0]
+    # FRR refuses "router bgp 064512".
+    assert section(firewall, "frrbgp").findtext("config/asnum") == "64512"
+    assert not invoke(bgp, asnum="64512")["changed"]
+    assert not invoke(bgp, asnum="0064512")["changed"]
+
+
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [

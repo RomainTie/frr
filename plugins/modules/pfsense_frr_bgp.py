@@ -37,7 +37,8 @@ options:
     type: bool
   asnum:
     description:
-      - Local AS number, from 1 to 4294967295. Use an empty string to clear it while BGP is disabled.
+      - Local AS number, from 1 to 4294967295. Leading zeros are removed, because FRR refuses them.
+      - Use an empty string to clear it while BGP is disabled.
     type: str
   routerid:
     description:
@@ -291,6 +292,9 @@ class PFSenseFRRBgpModule(FrrConfigModule):
         obj = super()._params_to_obj()
         try:
             check_fields(params, BGP_RANGES)
+            if params.get("asnum"):
+                # FRR refuses an AS number with leading zeros.
+                obj["asnum"] = str(int(params["asnum"]))
             if params.get("routerid") is not None:
                 ipv4(params["routerid"], "routerid")
             if params.get("shutdownmessage") is not None:
