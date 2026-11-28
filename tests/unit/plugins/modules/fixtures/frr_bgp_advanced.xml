@@ -1,0 +1,19 @@
+<pfsense>
+  <version>24.0</version>
+  <system><hostname>router</hostname></system>
+  <interfaces>
+    <wan><if>vtnet0</if><descr>Uplink</descr><enable></enable></wan>
+    <lan><if>vtnet1</if><descr>Inside</descr><enable></enable></lan>
+  </interfaces>
+  <installedpackages>
+    <package><name>FRR</name><internal_name>frr</internal_name></package>
+    <frrglobalroutemaps>
+      <config><name>TABLE</name><seq>10</seq></config>
+    </frrglobalroutemaps>
+    <frrglobalacls>
+      <config><name>SOURCES</name><iptype>IPv4</iptype></config>
+      <config><name>V6-SOURCES</name><iptype>IPv6</iptype></config>
+    </frrglobalacls>
+  </installedpackages>
+  <revision><time>1</time><description>Fixture</description><username>admin</username></revision>
+</pfsense>
