@@ -1,0 +1,2 @@
+minor_changes:
+  - Add validated FRR Global/Zebra and IPv4 OSPF modules, including route handling, redistribution, area summaries, and interface authentication and timers.

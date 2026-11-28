@@ -1,24 +1,19 @@
-# Template Instructions
+# Ansible Collection - pfsensible.frr
 
-This is a template repository.  Use it to create a new collection in the pfsenible namespace.
-Search files for COLLECTION and PACKAGE and replace as appropropriate.  Remove this section when done.
-
-# Ansible Collection - pfsensible.COLLECTION
-
-This is a set of modules to allow you to configure PACKAGE on pfSense firewalls with ansible.
+This is a set of modules to allow you to configure FRR on pfSense firewalls with ansible.
 
 ## Installation using ansible galaxy
 
 To install:
 
 ```
-ansible-galaxy collection install pfsensible.COLLECTION
+ansible-galaxy collection install pfsensible.frr
 ```
 
 Optionally, you can specify the path of the collection installation with the `-p` option.
 
 ```
-ansible-galaxy collection install pfsensible.COLLECTION -p ./collections
+ansible-galaxy collection install pfsensible.frr -p ./collections
 ```
 
 Additionally, you can set the `collections_paths` option in your `ansible.cfg` file to automatically designate install locations.
@@ -48,19 +43,22 @@ Modules must run as root in order to make changes to the system.  By default pfS
 ```
 and then configure sudo so that your user has permission to use sudo.
 
-This package assumes that the PACKAGE pfSense package has been installed.
+This package assumes that the FRR pfSense package has been installed.
 ```
-  - name: Install PACKAGE
+  - name: Install the pfSense FRR package
     package:
       name:
-        - pfSense-pkg-PACKAGE
+        - pfSense-pkg-frr
       state: present
 ```
 
 ## Modules
 The following modules are currently available:
 
-* [pfsense_COLLECTION](plugins/modules/pfsense_MODULE.py) for configuring PACKAGE
+* [pfsense_frr](plugins/modules/pfsense_frr.py) manages FRR Global and Zebra settings, including route handling.
+* [pfsense_frr_ospf](plugins/modules/pfsense_frr_ospf.py) manages IPv4 OSPF, including networks and redistribution.
+* [pfsense_frr_ospf_area](plugins/modules/pfsense_frr_ospf_area.py) manages areas, route filtering, and area summaries.
+* [pfsense_frr_ospf_interface](plugins/modules/pfsense_frr_ospf_interface.py) manages interface settings, authentication, and timers.
 
 ## License
 

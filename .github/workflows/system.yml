@@ -106,7 +106,6 @@ jobs:
             tests/output/system/version.txt
             tests/output/system/vm.json
             tests/output/system/pf-state.txt
-            tests/output/system/fixture-http.log
             tests/output/system/ssh.log
             tests/output/system/preflight.log
             tests/output/system/monitor.json

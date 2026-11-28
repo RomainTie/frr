@@ -1,0 +1,36 @@
+<pfsense>
+  <version>24.0</version>
+  <system><hostname>router</hostname></system>
+  <interfaces>
+    <wan><if>vtnet0</if><descr>Uplink</descr><enable></enable></wan>
+    <lan><if>vtnet1</if><descr>Inside</descr><enable></enable></lan>
+  </interfaces>
+  <openvpn>
+    <openvpn-server><vpnid>3</vpnid><description>Branch VPN</description></openvpn-server>
+    <openvpn-client><vpnid>1</vpnid><disable></disable></openvpn-client>
+  </openvpn>
+  <gateways>
+    <gateway_item><name>UPLINK</name><interface>wan</interface><gateway>192.0.2.254</gateway><ipprotocol>inet</ipprotocol></gateway_item>
+  </gateways>
+  <virtualip>
+    <vip><mode>carp</mode><subnet>192.0.2.10</subnet><descr>Routing VIP</descr><uniqid>abc123</uniqid></vip>
+    <vip><mode>ipalias</mode><subnet>192.0.2.11</subnet><descr>IP alias</descr><uniqid>def456</uniqid></vip>
+  </virtualip>
+  <installedpackages>
+    <package><name>FRR</name><internal_name>frr</internal_name></package>
+    <frrglobalroutemaps>
+      <config><name>REDISTRIBUTE</name><seq>10</seq></config>
+    </frrglobalroutemaps>
+    <frrglobalacls>
+      <config><name>ROUTES</name><iptype>ipv4</iptype></config>
+      <config><name>V6-ROUTES</name><iptype>ipv6</iptype></config>
+    </frrglobalacls>
+    <frrglobalprefixes>
+      <config><name>BRANCHES</name><iptype>ipv4</iptype></config>
+    </frrglobalprefixes>
+    <frrbgpneighbors>
+      <config><peer>192.0.2.253</peer></config>
+    </frrbgpneighbors>
+  </installedpackages>
+  <revision><time>1</time><description>Fixture</description><username>admin</username></revision>
+</pfsense>
