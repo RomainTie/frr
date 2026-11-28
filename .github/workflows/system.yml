@@ -57,6 +57,7 @@ jobs:
             install --yes --no-install-recommends "${packages[@]}"
           sudo chmod -R a+rX "$APT_ARCHIVE_DIR"
           python -m pip install -r tests/system/requirements.txt
+          ansible-galaxy collection install "pfsensible.core:>=0.7.2"
 
       # Save now so an appliance failure later in the job does not lose the cache.
       - name: Save package downloads
@@ -91,6 +92,7 @@ jobs:
       - name: Run tests against the disposable pfSense VM
         env:
           APPLIANCE_IMAGE: ${{ runner.temp }}/pfsense-base.qcow2
+          PFSENSE_PACKAGE: ${{ vars.PFSENSE_PACKAGE }}
         run: python tests/system/run.py --image "$APPLIANCE_IMAGE"
 
       - name: Upload appliance test evidence
