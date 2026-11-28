@@ -59,6 +59,7 @@ The following modules are currently available:
 * [pfsense_frr_ospf](plugins/modules/pfsense_frr_ospf.py) manages IPv4 OSPF, including networks and redistribution.
 * [pfsense_frr_ospf_area](plugins/modules/pfsense_frr_ospf_area.py) manages areas, route filtering, and area summaries.
 * [pfsense_frr_ospf_interface](plugins/modules/pfsense_frr_ospf_interface.py) manages interface settings, authentication, and timers.
+* [pfsense_frr_prefix_list](plugins/modules/pfsense_frr_prefix_list.py) manages IPv4 and IPv6 prefix lists and their entries.
 
 ## License
 

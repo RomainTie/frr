@@ -28,6 +28,7 @@ from ansible_collections.pfsensible.frr.plugins.modules import (
     pfsense_frr_ospf as ospf,
     pfsense_frr_ospf_area as area,
     pfsense_frr_ospf_interface as interface,
+    pfsense_frr_prefix_list as prefix_list,
 )
 
 
@@ -472,6 +473,176 @@ def test_loopback_openvpn_and_null_auth(firewall):
 )
 def test_interface_validation(firewall, kwargs, message):
     reject(firewall, interface, message, descr="Uplink", **kwargs)
+
+
+def add_package_entry(firewall, name, xml):
+    tree = ET.parse(firewall[0])
+    packages = tree.find("installedpackages")
+    parent = packages.find(name)
+    if parent is None:
+        parent = ET.SubElement(packages, name)
+    parent.append(ET.fromstring(xml))
+    tree.write(firewall[0])
+
+
+def prefix_list_entry(firewall, name):
+    matches = [entry for entry in section(firewall, "frrglobalprefixes").findall("config") if entry.findtext("name") == name]
+    assert len(matches) <= 1
+    return matches[0] if matches else None
+
+
+def prefix_list_rows(firewall, name):
+    return [{child.tag: child.text or "" for child in row} for row in prefix_list_entry(firewall, name).findall("row")]
+
+
+def test_prefix_list_entries_and_update(firewall):
+    args = dict(
+        name="SITE-ONLY",
+        descr="Site networks",
+        entries=[
+            dict(seq=100, action="deny", any=True),
+            dict(seq="010", action="permit", source="192.0.2.77/24", le=26),
+            dict(seq=15, action="permit", source="198.51.100.0/24", ge=24, le=32),
+        ],
+    )
+    result = invoke(prefix_list, **args)
+    assert result["changed"]
+    assert result["commands"] == ["create frr_prefix_list 'SITE-ONLY', iptype='IPv4', descr='Site networks'"]
+    saved = prefix_list_entry(firewall, "SITE-ONLY")
+    assert [child.tag for child in saved] == ["iptype", "name", "descr", "row", "row", "row"]
+    assert prefix_list_rows(firewall, "SITE-ONLY") == [
+        dict(seq="10", action="permit", source="192.0.2.0/24", ge="", le="26"),
+        dict(seq="15", action="permit", source="198.51.100.0/24", ge="24", le="32"),
+        dict(seq="100", action="deny", source="", any="ON", ge="", le=""),
+    ]
+    assert not invoke(prefix_list, **args)["changed"]
+    firewall[1].assert_called_once()
+    assert "frr_generate_config();" in firewall[1].call_args.args[0]
+
+    assert invoke(prefix_list, name="SITE-ONLY", descr="")["changed"]
+    assert prefix_list_entry(firewall, "SITE-ONLY").findtext("descr") == ""
+    assert len(prefix_list_rows(firewall, "SITE-ONLY")) == 3
+    assert invoke(prefix_list, name="SITE-ONLY", entries=[dict(seq=10, action="permit", any=True)])["changed"]
+    assert prefix_list_rows(firewall, "SITE-ONLY") == [dict(seq="10", action="permit", source="", any="ON", ge="", le="")]
+    assert invoke(prefix_list, name="SITE-ONLY", entries=[dict(seq=10, action="permit", source="192.0.2.0/24", any=False)])["changed"]
+    assert prefix_list_rows(firewall, "SITE-ONLY") == [dict(seq="10", action="permit", source="192.0.2.0/24", ge="", le="")]
+
+    reject(firewall, prefix_list, "requires entries", name="SITE-ONLY", iptype="IPv6")
+    assert not invoke(prefix_list, name="SITE-ONLY", iptype="IPv4")["changed"]
+    args = dict(name="SITE-ONLY", iptype="IPv6", entries=[dict(seq=5, action="permit", source="2001:DB8::/32", ge=40, le=48)])
+    assert invoke(prefix_list, **args)["changed"]
+    assert prefix_list_entry(firewall, "SITE-ONLY").findtext("iptype") == "IPv6"
+    assert prefix_list_rows(firewall, "SITE-ONLY") == [dict(seq="5", action="permit", source="2001:db8::/32", ge="40", le="48")]
+    assert not invoke(prefix_list, **args)["changed"]
+
+
+def test_prefix_list_saved_by_the_package(firewall):
+    add_package_entry(
+        firewall,
+        "frrglobalprefixes",
+        "<config><iptype>IPv4</iptype><name>SITE</name><descr></descr>"
+        "<row><seq>1</seq><action>permit</action><source>192.0.2.0/24</source><ge></ge><le>24</le></row>"
+        "<row><seq>2</seq><action>deny</action><source></source><any>ON</any><ge></ge><le></le></row></config>",
+    )
+    args = dict(
+        name="SITE",
+        iptype="IPv4",
+        descr="",
+        entries=[
+            dict(seq=1, action="permit", source="192.0.2.0/24", le=24),
+            dict(seq=2, action="deny", any=True),
+        ],
+    )
+    config, apply = firewall
+    before = config.read_bytes()
+    assert not invoke(prefix_list, **args)["changed"]
+    assert config.read_bytes() == before
+    apply.assert_not_called()
+    assert invoke(prefix_list, name="SITE", descr="Site", _ansible_check_mode=True)["changed"]
+    assert config.read_bytes() == before
+    apply.assert_not_called()
+
+
+def test_prefix_list_removal(firewall):
+    users = dict(
+        PEER="BGP neighbor 192.0.2.252",
+        MATCH="route map MAP",
+        NEXTHOP="route map MAP",
+        AREA="OSPF area Backbone",
+        AREA6="OSPF6 area Backbone6",
+        DEFAULT6="OSPF6 default area",
+    )
+    for name in ["UNUSED", *users]:
+        assert invoke(prefix_list, name=name, entries=[dict(seq=10, action="permit", any=True)])["changed"]
+    add_package_entry(
+        firewall,
+        "frrbgpneighbors",
+        "<config><peer>192.0.2.252</peer><prefixfilter_in>none</prefixfilter_in><prefixfilter_out>PEER</prefixfilter_out></config>",
+    )
+    add_package_entry(firewall, "frrglobalroutemaps", "<config><name>MAP</name><prefix_match>MATCH</prefix_match><nexthop_pl>none</nexthop_pl></config>")
+    add_package_entry(firewall, "frrglobalroutemaps", "<config><name>MAP</name><prefix_match>none</prefix_match><nexthop_pl>NEXTHOP</nexthop_pl></config>")
+    add_package_entry(firewall, "frrospfdareas", "<config><descr>Backbone</descr><filterlist_in>AREA</filterlist_in></config>")
+    add_package_entry(firewall, "frrospfd6areas", "<config><descr>Backbone6</descr><filterlist_out>AREA6</filterlist_out></config>")
+    add_package_entry(firewall, "frrospf6d", "<config><filterlist_in>DEFAULT6</filterlist_in></config>")
+    add_package_entry(firewall, "frrglobalroutemaps", "<config><name>MAP</name><prefix_match>MATCH</prefix_match><nexthop_pl>none</nexthop_pl></config>")
+    with set_module_args(dict(name="MATCH", state="absent")), pytest.raises(AnsibleFailJson) as result:
+        prefix_list.main()
+    assert result.value.args[0]["msg"] == "Prefix list MATCH is in use by: route map MAP"
+    for name, user in users.items():
+        reject(firewall, prefix_list, f"in use by: {user}", name=name, state="absent")
+        reject(firewall, prefix_list, f"in use by: {user}", name=name, state="absent", _ansible_check_mode=True)
+    firewall[1].reset_mock()
+    assert invoke(prefix_list, name="UNUSED", state="absent", _ansible_check_mode=True)["changed"]
+    assert prefix_list_entry(firewall, "UNUSED") is not None
+    firewall[1].assert_not_called()
+    result = invoke(prefix_list, name="UNUSED", state="absent")
+    assert result["changed"]
+    assert result["commands"] == ["delete frr_prefix_list 'UNUSED'"]
+    assert prefix_list_entry(firewall, "UNUSED") is None
+    firewall[1].assert_called_once()
+    assert not invoke(prefix_list, name="UNUSED", state="absent")["changed"]
+    assert not invoke(prefix_list, name="MISSING.list", state="absent")["changed"]
+
+
+def entry(**kwargs):
+    return dict(dict(seq=10, action="permit", source="192.0.2.0/24"), **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"name": "bad name", "state": "absent"}, "may only contain"),
+        ({"name": "bad'name", "entries": [entry()]}, "may only contain"),
+        ({"name": "ACCEPTFILTER6", "entries": [entry()]}, "reserved"),
+        ({"name": "NEW"}, "entries is required"),
+        ({"name": "NEW", "entries": []}, "at least one entry"),
+        ({"name": "NEW", "descr": "two\nlines", "entries": [entry()]}, "single line"),
+        ({"name": "NEW", "entries": [entry(seq="")]}, "seq must be"),
+        ({"name": "NEW", "entries": [entry(seq=0)]}, "seq must be"),
+        ({"name": "NEW", "entries": [entry(seq=4294967296)]}, "seq must be"),
+        ({"name": "NEW", "entries": [entry(seq="1.5")]}, "seq must be"),
+        ({"name": "NEW", "entries": [entry(), entry(seq="010", action="deny")]}, "seq 10 is used by more than one entry"),
+        ({"name": "NEW", "entries": [entry(action="allow")]}, "action"),
+        ({"name": "NEW", "entries": [entry(any=True)]}, "cannot be combined with any"),
+        ({"name": "NEW", "entries": [entry(source=None, any=True, le=24)]}, "cannot be combined with any"),
+        ({"name": "NEW", "entries": [entry(source=None)]}, "needs a source"),
+        ({"name": "NEW", "entries": [entry(source="192.0.2.1")]}, "CIDR"),
+        ({"name": "NEW", "entries": [entry(source="any")]}, "CIDR"),
+        ({"name": "NEW", "entries": [entry(source="2001:db8::/32")]}, "IPv4 CIDR subnet to match iptype"),
+        ({"name": "NEW", "iptype": "IPv6", "entries": [entry()]}, "IPv6 CIDR subnet to match iptype"),
+        ({"name": "NEW", "entries": [entry(ge=33)]}, "ge must be an integer between 1 and 32"),
+        ({"name": "NEW", "entries": [entry(ge=0)]}, "ge must be an integer between 1 and 32"),
+        ({"name": "NEW", "iptype": "IPv6", "entries": [entry(source="2001:db8::/32", le=129)]}, "le must be an integer between 1 and 128"),
+        ({"name": "NEW", "entries": [entry(ge=16)]}, "less than the prefix length"),
+        ({"name": "NEW", "entries": [entry(le=23)]}, "less than the prefix length"),
+        ({"name": "NEW", "entries": [entry(ge=24, le=24)]}, "differ by more than 1"),
+        ({"name": "NEW", "entries": [entry(ge=24, le=25)]}, "differ by more than 1"),
+        ({"name": "NEW", "entries": [entry(ge=28, le=26)]}, "differ by more than 1"),
+        ({"name": "NEW", "entries": [entry(source="0.0.0.0/0", le=1)]}, "differ by more than 1"),
+    ],
+)
+def test_prefix_list_validation(firewall, kwargs, message):
+    reject(firewall, prefix_list, message, **kwargs)
 
 
 def test_frr_package_required(firewall):
