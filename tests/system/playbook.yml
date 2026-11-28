@@ -12,3 +12,6 @@
     - name: Prepare the collection's pfSense package
       ansible.builtin.include_tasks: common/install_package.yml
       when: system_package | default('') | length > 0
+
+    - name: Verify IPv4 OSPF on the appliance LAN
+      ansible.builtin.import_tasks: ospf.yml
