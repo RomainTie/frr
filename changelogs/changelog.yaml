@@ -1,0 +1,23 @@
+ancestor: null
+releases:
+  0.1.0:
+    changes:
+      minor_changes:
+      - Add validated FRR Global/Zebra and IPv4 OSPF modules, including route handling,
+        redistribution, area summaries, and interface authentication and timers.
+    fragments:
+    - frr-global-and-ospf.yml
+    modules:
+    - description: Manage pfSense FRR Global and Zebra settings.
+      name: pfsense_frr
+      namespace: ''
+    - description: Manage pfSense FRR IPv4 OSPF settings.
+      name: pfsense_frr_ospf
+      namespace: ''
+    - description: Manage pfSense FRR IPv4 OSPF areas.
+      name: pfsense_frr_ospf_area
+      namespace: ''
+    - description: Manage pfSense FRR IPv4 OSPF interfaces.
+      name: pfsense_frr_ospf_interface
+      namespace: ''
+    release_date: '2026-11-28'

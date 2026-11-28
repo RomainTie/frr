@@ -1,0 +1,41 @@
+objects:
+  role: {}
+plugins:
+  become: {}
+  cache: {}
+  callback: {}
+  cliconf: {}
+  connection: {}
+  eda_event_filter: {}
+  eda_event_source: {}
+  filter: {}
+  httpapi: {}
+  inventory: {}
+  lookup: {}
+  module:
+    pfsense_frr:
+      description: Manage pfSense FRR Global and Zebra settings
+      name: pfsense_frr
+      namespace: ''
+      version_added: 0.1.0
+    pfsense_frr_ospf:
+      description: Manage pfSense FRR IPv4 OSPF settings
+      name: pfsense_frr_ospf
+      namespace: ''
+      version_added: 0.1.0
+    pfsense_frr_ospf_area:
+      description: Manage pfSense FRR IPv4 OSPF areas
+      name: pfsense_frr_ospf_area
+      namespace: ''
+      version_added: 0.1.0
+    pfsense_frr_ospf_interface:
+      description: Manage pfSense FRR IPv4 OSPF interfaces
+      name: pfsense_frr_ospf_interface
+      namespace: ''
+      version_added: 0.1.0
+  netconf: {}
+  shell: {}
+  strategy: {}
+  test: {}
+  vars: {}
+version: 0.1.0
