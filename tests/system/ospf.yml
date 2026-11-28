@@ -1,0 +1,60 @@
+---
+- name: Enable FRR
+  pfsensible.frr.pfsense_frr:
+    enable: true
+    password: ospf-smoke-test
+    carpstatusvid: none
+
+- name: Enable IPv4 OSPF in the backbone area
+  pfsensible.frr.pfsense_frr_ospf:
+    enable: true
+    routerid: 192.0.2.1
+    defaultarea: 0.0.0.0
+
+- name: Run OSPF on the appliance LAN
+  pfsensible.frr.pfsense_frr_ospf_interface:
+    descr: Appliance OSPF smoke test
+    interface: lan
+    interfacearea: 0.0.0.0
+    networktype: broadcast
+    passive: false
+    hellointervalinseconds: "2"
+    deadtimer: "8"
+
+- name: Wait for ospfd to report OSPF active on vtnet1
+  ansible.builtin.command:
+    argv: [/usr/bin/timeout, "10", /usr/local/bin/vtysh, -d, ospfd, -c, show ip ospf interface vtnet1 json]
+  register: ospf_status
+  changed_when: false
+  until:
+    - ospf_status.rc == 0
+    - (ospf_status.stdout | trim).startswith('{')
+    - ospf_lan.get('ospfEnabled', false)
+    - ospf_lan.get('routerId') == '192.0.2.1'
+    - ospf_lan.get('area') == '0.0.0.0'
+  retries: 15
+  delay: 2
+  vars:
+    ospf_lan: "{{ (ospf_status.stdout | from_json).get('interfaces', {}).get('vtnet1', {}) }}"
+
+- name: Capture an outbound OSPFv2 Hello on the LAN
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/timeout
+      - "20"
+      - /usr/sbin/tcpdump
+      - -n
+      - -p
+      - -i
+      - vtnet1
+      - -c
+      - "1"
+      # Check the version and type bytes immediately after the IPv4 header.
+      - ip proto 89 and src host 192.168.100.2 and dst host 224.0.0.5 and ip[((ip[0] & 0x0f) << 2):2] = 0x0201
+  changed_when: false
+  register: ospf_hello
+  failed_when: ospf_hello.rc != 0 or not ospf_hello.stdout
+
+- name: Record the captured OSPF Hello
+  ansible.builtin.debug:
+    var: ospf_hello.stdout

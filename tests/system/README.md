@@ -1,8 +1,10 @@
 # pfSense system tests
 
-The starter playbook waits for pfSense to finish booting, verifies that Ansible
-can execute a module over SSH, and installs the collection's package if needed.
-Add collection-specific tasks after package setup in `playbook.yml`.
+The playbook installs `pfSense-pkg-frr` if needed and configures IPv4 OSPF
+in area 0 on the disposable VM's LAN. It checks that `ospfd` reports the
+configured router ID and an active LAN interface, then captures an outbound
+OSPFv2 Hello. A second router is needed to test neighbor adjacency and route
+exchange.
 
 ## Appliance image
 
@@ -21,9 +23,9 @@ production credentials out of the image.
 
 The runner reads the collection name from `galaxy.yml` and defaults to
 `pfSense-pkg-<name>`. For example, `pfsensible.frr` uses `pfSense-pkg-frr`.
-The unrenamed template and `pfsensible.core` default to a package-free smoke test.
 If the package name differs from the collection name, pass its exact name with
-`--package` or set `PFSENSE_PACKAGE`. Use `--package ''` to skip package setup.
+`--package` or set `PFSENSE_PACKAGE`. Use `--package ''` with an image that
+already has FRR installed to skip package setup and keep the WAN isolated.
 
 When a package is selected, the runner allows outbound traffic on the VM's WAN.
 If the package is missing, the guest's configured repository must provide it and
