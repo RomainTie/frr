@@ -56,6 +56,7 @@ This package assumes that the FRR pfSense package has been installed.
 The following modules are currently available:
 
 * [pfsense_frr](plugins/modules/pfsense_frr.py) manages FRR Global and Zebra settings, including route handling.
+* [pfsense_frr_bgp](plugins/modules/pfsense_frr_bgp.py) manages BGP router settings, redistribution, and announced networks.
 * [pfsense_frr_ospf](plugins/modules/pfsense_frr_ospf.py) manages IPv4 OSPF, including networks and redistribution.
 * [pfsense_frr_ospf_area](plugins/modules/pfsense_frr_ospf_area.py) manages areas, route filtering, and area summaries.
 * [pfsense_frr_ospf_interface](plugins/modules/pfsense_frr_ospf_interface.py) manages interface settings, authentication, and timers.

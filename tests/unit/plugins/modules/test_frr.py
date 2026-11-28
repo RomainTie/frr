@@ -25,6 +25,7 @@ from ansible_collections.pfsensible.core.plugins.module_utils.pfsense import (
 )
 from ansible_collections.pfsensible.frr.plugins.modules import (
     pfsense_frr as global_settings,
+    pfsense_frr_bgp as bgp,
     pfsense_frr_ospf as ospf,
     pfsense_frr_ospf_area as area,
     pfsense_frr_ospf_interface as interface,
@@ -232,6 +233,171 @@ def test_force_restart_and_check_mode(firewall):
     apply.assert_called_once()
     assert '$_POST["service_force_restart"]' in apply.call_args.args[0]
     assert section(firewall, "frr").find("config/service_force_restart") is None
+
+
+def bgp_rows(firewall):
+    return [(row.findtext("distributeroutevalue"), row.findtext("distributeroutemap")) for row in section(firewall, "frrbgp").findall("config/row")]
+
+
+def test_bgp_settings_and_networks(firewall):
+    args = dict(
+        enable=True,
+        adjacencylog=True,
+        asnum=64512,
+        routerid="192.0.2.1",
+        timers_keepalive=10,
+        timers_holdtime=30,
+        timers_updatedelay=120,
+        timers_peerwait=60,
+        nodefipv4unicast=False,
+        enablerpki=True,
+        rpkipollingperiod=300,
+        rpkiexpireinterval=600,
+        rpkiretryinterval=7200,
+        grstalepathtime=360,
+        grrestarttimetime=120,
+        grselectdefertime=1,
+        grribstaletime=500,
+        gsenable=True,
+        shutdown=True,
+        shutdownmessage="Maintenance window",
+        redistributeconnected="ipv4",
+        redistributekernel="REDISTRIBUTE",
+        networks=[
+            dict(distributeroutevalue="192.0.2.77/24"),
+            dict(distributeroutevalue="2001:DB8::/32", distributeroutemap="REDISTRIBUTE"),
+        ],
+    )
+    assert invoke(bgp, **args)["changed"]
+    settings = section(firewall, "frrbgp").find("config")
+    assert settings.findtext("enable") == "on"
+    assert settings.findtext("gsenable") == "on"
+    # A disabled checkbox is saved as an empty value, as the package page does.
+    assert settings.find("nodefipv4unicast") is not None and settings.findtext("nodefipv4unicast") == ""
+    assert settings.find("grglobaldisable") is None
+    assert settings.findtext("asnum") == "64512"
+    assert settings.findtext("timers_holdtime") == "30"
+    assert settings.findtext("shutdownmessage") == "Maintenance window"
+    assert settings.findtext("redistributeconnected") == "ipv4"
+    assert settings.findtext("redistributestatic") == "no"
+    assert settings.findtext("redistributekernel") == "REDISTRIBUTE"
+    assert bgp_rows(firewall) == [("192.0.2.0/24", "none"), ("2001:db8::/32", "REDISTRIBUTE")]
+    assert not invoke(bgp, **args)["changed"]
+    firewall[1].assert_called_once()
+    assert "frr_generate_config();" in firewall[1].call_args.args[0]
+
+    result = invoke(bgp, adjacencylog=False, shutdown=False, shutdownmessage="", timers_keepalive=20)
+    assert result["changed"]
+    assert result["commands"] == ["update frr_bgp frr_bgp set adjacencylog=False, timers_keepalive='20', shutdown=False, shutdownmessage=''"]
+    settings = section(firewall, "frrbgp").find("config")
+    assert settings.find("adjacencylog") is not None and settings.findtext("adjacencylog") == ""
+    assert settings.findtext("timers_holdtime") == "30"
+    assert settings.findtext("enable") == "on"
+    assert len(bgp_rows(firewall)) == 2
+    reject(firewall, bgp, "must be set together", timers_holdtime="")
+    reject(firewall, bgp, "cannot be greater", timers_updatedelay=30)
+    assert invoke(bgp, timers_keepalive="", timers_holdtime="", timers_updatedelay="", timers_peerwait="")["changed"]
+    assert invoke(bgp, networks=[dict(distributeroutevalue="198.51.100.0/24")])["changed"]
+    assert bgp_rows(firewall) == [("198.51.100.0/24", "none")]
+    assert invoke(bgp, networks=[])["changed"]
+    assert bgp_rows(firewall) == []
+    assert not invoke(bgp, networks=[])["changed"]
+    reject(firewall, bgp, "asnum is required", asnum="")
+    assert invoke(bgp, enable=False, asnum="")["changed"]
+    reject(firewall, bgp, "asnum is required", enable=True)
+
+
+def test_bgp_saved_by_the_package(firewall):
+    config, apply = firewall
+    saved = dict(
+        enable="on",
+        adjacencylog="on",
+        asnum="64512",
+        timers_holdtime="90",
+        redistributeconnected="no",
+        redistributestatic="no",
+        redistributekernel="no",
+        redistributeospf="no",
+        redistributeospf6="no",
+        redistributerip="no",
+    )
+    tree = ET.parse(config)
+    settings = ET.SubElement(ET.SubElement(tree.find("installedpackages"), "frrbgp"), "config")
+    # The package page saves every field, with empty values for unset fields and disabled checkboxes.
+    for field in [name for name in bgp.FRR_BGP_ARGUMENT_SPEC if name != "networks"]:
+        ET.SubElement(settings, field).text = saved.get(field, "")
+    row = ET.SubElement(settings, "row")
+    ET.SubElement(row, "distributeroutevalue").text = "192.0.2.0/24"
+    ET.SubElement(row, "distributeroutemap").text = "none"
+    tree.write(config)
+
+    args = {field: value == "on" if bgp.FRR_BGP_ARGUMENT_SPEC[field]["type"] == "bool" else value for field, value in saved.items()}
+    for field, spec in bgp.FRR_BGP_ARGUMENT_SPEC.items():
+        if field not in saved and field not in ("networks", "timers_keepalive"):
+            args[field] = False if spec["type"] == "bool" else ""
+    # The saved hold time has no keepalive, so the package does not write it.
+    del args["timers_holdtime"]
+    args["networks"] = [dict(distributeroutevalue="192.0.2.0/24")]
+    before = config.read_bytes()
+    assert not invoke(bgp, **args)["changed"]
+    assert config.read_bytes() == before
+    apply.assert_not_called()
+    reject(firewall, bgp, "must be set together", timers_holdtime=90)
+    reject(firewall, bgp, "must be set together", timers_keepalive="", timers_holdtime=90)
+    assert invoke(bgp, timers_holdtime="", _ansible_check_mode=True)["changed"]
+    assert config.read_bytes() == before
+    apply.assert_not_called()
+    result = invoke(bgp, timers_holdtime="")
+    assert result["changed"]
+    assert result["commands"] == ["update frr_bgp frr_bgp set timers_holdtime=''"]
+    assert section(firewall, "frrbgp").findtext("config/timers_holdtime") == ""
+    assert not invoke(bgp, timers_keepalive="", timers_holdtime="")["changed"]
+
+    # The page saves the update delay without checking it.
+    tree = ET.parse(config)
+    tree.find("installedpackages/frrbgp/config/timers_updatedelay").text = "1.5"
+    tree.write(config)
+    reject(firewall, bgp, "timers_updatedelay must be an integer between 1 and 3600", timers_peerwait=1)
+    assert invoke(bgp, timers_updatedelay=30, timers_peerwait=30)["changed"]
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"enable": True}, "asnum is required"),
+        ({"enable": True, "asnum": ""}, "asnum is required"),
+        ({"asnum": 0}, "asnum must be an integer between 1 and 4294967295"),
+        ({"asnum": 4294967296}, "asnum must be"),
+        ({"asnum": "64512.1"}, "asnum must be"),
+        ({"routerid": "2001:db8::1"}, "IPv4 address"),
+        ({"timers_keepalive": 10}, "must be set together"),
+        ({"timers_holdtime": 30}, "must be set together"),
+        ({"timers_keepalive": 0, "timers_holdtime": 0}, "timers_keepalive must be an integer between 1 and 65535"),
+        ({"timers_keepalive": 10, "timers_holdtime": 2}, "timers_holdtime must be an integer between 3 and 65535"),
+        ({"timers_peerwait": 10}, "requires timers_updatedelay"),
+        ({"timers_updatedelay": 10, "timers_peerwait": 20}, "cannot be greater"),
+        ({"timers_updatedelay": 0}, "timers_updatedelay must be"),
+        ({"timers_updatedelay": 3601}, "timers_updatedelay must be"),
+        ({"grstalepathtime": 4096}, "grstalepathtime must be"),
+        ({"grrestarttimetime": 0}, "grrestarttimetime must be"),
+        ({"grselectdefertime": 0}, "grselectdefertime must be"),
+        ({"grribstaletime": 3601}, "grribstaletime must be"),
+        ({"rpkipollingperiod": 86401}, "rpkipollingperiod must be"),
+        ({"rpkiexpireinterval": 599}, "rpkiexpireinterval must be"),
+        ({"rpkiretryinterval": 7201}, "rpkiretryinterval must be"),
+        ({"shutdownmessage": "two\nlines"}, "single line"),
+        ({"redistributestatic": "none"}, "redistributestatic must be no, ipv4, ipv6, yes"),
+        ({"redistributeospf": "MISSING"}, "redistributeospf must be no, ipv4, ipv6, yes, or an existing FRR route map"),
+        ({"networks": [{"distributeroutevalue": "192.0.2.1"}]}, "CIDR"),
+        ({"networks": [{"distributeroutevalue": "192.0.2.0/24", "distributeroutemap": "MISSING"}]}, "distributeroutemap"),
+        (
+            {"networks": [{"distributeroutevalue": "192.0.2.0/24"}, {"distributeroutevalue": "192.0.2.1/24"}]},
+            "listed only once",
+        ),
+    ],
+)
+def test_bgp_validation(firewall, kwargs, message):
+    reject(firewall, bgp, message, **kwargs)
 
 
 def test_ospf_networks_and_redistribution(firewall):
