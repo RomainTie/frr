@@ -117,7 +117,7 @@ def test_new_settings_use_page_defaults(firewall):
         default_localpref=200,
         tablemap="TABLE",
         timers_coalesce="1000",
-        timers_routemapdelay=0,
+        timers_routemapdelay=30,
         dampening_halflife=15,
         dampening_reuse=750,
         dampening_suppress=2000,
@@ -145,7 +145,7 @@ def test_new_settings_use_page_defaults(firewall):
     assert [child.tag for child in saved] == FIELDS
     assert saved.findtext("default_localpref") == "200"
     assert saved.findtext("tablemap") == "TABLE"
-    assert saved.findtext("timers_routemapdelay") == "0"
+    assert saved.findtext("timers_routemapdelay") == "30"
     assert saved.findtext("distanceadminprefix") == "198.51.100.0/24"
     assert saved.findtext("networkimportcheck") == "on"
     assert saved.findtext("enforcefirstas") == "on"
@@ -249,6 +249,12 @@ def test_check_mode(firewall):
     [
         ({"default_localpref": "-1"}, "default_localpref"),
         ({"default_localpref": "4294967296"}, "default_localpref"),
+        # The package does not write 0.
+        ({"default_localpref": "0"}, "default_localpref must be an integer between 1 and 4294967295"),
+        ({"default_localpref": "00"}, "default_localpref must be an integer between 1 and 4294967295"),
+        ({"timers_routemapdelay": 0}, "timers_routemapdelay must be an integer between 1 and 600"),
+        ({"maxmedadminvalue": 0}, "maxmedadminvalue must be an integer between 1 and 4294967294"),
+        ({"maxmedstartup": 300, "maxmedstartupvalue": 0}, "maxmedstartupvalue must be an integer between 1 and 4294967294"),
         ({"timers_coalesce": 0}, "timers_coalesce"),
         ({"timers_routemapdelay": 601}, "timers_routemapdelay"),
         ({"dampening_halflife": 46}, "dampening_halflife"),
@@ -276,7 +282,8 @@ def test_check_mode(firewall):
         ({"bgpdistanceext": 20, "bgpdistanceint": 200}, "must be set together"),
         ({"bgpdistanceext": 0, "bgpdistanceint": 200, "bgpdistancelocal": 200}, "bgpdistanceext"),
         ({"subgrouppktqueuemax": 19}, "subgrouppktqueuemax"),
-        ({"writequanta": 10001}, "writequanta"),
+        ({"writequanta": 65}, "writequanta must be an integer between 1 and 64"),
+        ({"writequanta": 0}, "writequanta"),
         ({"aggregates": [{"aggregateaddr": "192.0.2.1"}]}, "aggregateaddr"),
     ],
 )
