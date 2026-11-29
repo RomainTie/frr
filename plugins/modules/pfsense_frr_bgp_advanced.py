@@ -30,7 +30,7 @@ attributes:
 options:
   default_localpref:
     description:
-      - Default local preference, from 0 to 4294967295. Use an empty string to clear it.
+      - Default local preference, from 1 to 4294967295. Use an empty string to clear it. The package does not write C(0).
     type: str
   tablemap:
     description:
@@ -42,8 +42,9 @@ options:
     type: str
   timers_routemapdelay:
     description:
-      - Delay in seconds before route map changes are processed, from 0 to 600. C(0) stops route updates when route
-        maps change. Use an empty string for the FRR default.
+      - Delay in seconds before route map changes are processed, from 1 to 600. Use an empty string for the FRR default.
+      - The page offers C(0) to stop route updates when route maps change, but the package does not write C(0), so it is
+        refused.
     type: str
   dampening_halflife:
     description:
@@ -123,7 +124,8 @@ options:
     type: bool
   maxmedadminvalue:
     description:
-      - MED advertised administratively, from 0 to 4294967294. Use an empty string to clear it.
+      - MED advertised administratively, from 1 to 4294967294. Use an empty string to clear it. The package does not
+        write C(0).
     type: str
   maxmedstartup:
     description:
@@ -131,7 +133,8 @@ options:
     type: str
   maxmedstartupvalue:
     description:
-      - MED advertised after startup, from 0 to 4294967294. Used only with O(maxmedstartup).
+      - MED advertised after startup, from 1 to 4294967294. Used only with O(maxmedstartup). The package does not
+        write C(0), and FRR then advertises the maximum MED.
     type: str
   confedas:
     description:
@@ -212,7 +215,8 @@ options:
     type: str
   writequanta:
     description:
-      - Packets written to a peer socket per run, from 1 to 10000. Use an empty string for the FRR default.
+      - Packets written to a peer socket per run, from 1 to 64. Use an empty string for the FRR default.
+      - The page offers up to 10000, but FRR refuses a value above 64.
     type: str
 author:
   - Romain Tiennot (@RomainTie)
@@ -309,24 +313,27 @@ FRR_BGP_ADVANCED_ARGUMENT_SPEC = dict(
     writequanta=dict(type="str"),
 )
 
+# The package tests these values with frr_validate_intrange(), which returns the value itself, so it never writes 0.
+# The ranges of the page that start at 0 start at 1 here.
 ADVANCED_RANGES = dict(
-    default_localpref=(0, 4294967295),
+    default_localpref=(1, 4294967295),
     timers_coalesce=(1, 4294967295),
-    timers_routemapdelay=(0, 600),
+    timers_routemapdelay=(1, 600),
     dampening_halflife=(1, 45),
     dampening_reuse=(1, 20000),
     dampening_suppress=(1, 20000),
     dampening_suppressduration=(1, 255),
-    maxmedadminvalue=(0, 4294967294),
+    maxmedadminvalue=(1, 4294967294),
     maxmedstartup=(5, 86400),
-    maxmedstartupvalue=(0, 4294967294),
+    maxmedstartupvalue=(1, 4294967294),
     confedas=(1, 4294967295),
     distanceadmin=(1, 255),
     bgpdistanceext=(1, 255),
     bgpdistanceint=(1, 255),
     bgpdistancelocal=(1, 255),
     subgrouppktqueuemax=(20, 100),
-    writequanta=(1, 10000),
+    # FRR accepts write-quanta (1-64), although the page and the package allow up to 10000.
+    writequanta=(1, 64),
 )
 
 DAMPENING = ("dampening_reuse", "dampening_suppress", "dampening_suppressduration")
