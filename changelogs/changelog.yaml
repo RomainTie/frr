@@ -36,3 +36,15 @@ releases:
       name: pfsense_frr_prefix_list
       namespace: ''
     release_date: '2026-12-01'
+  0.2.1:
+    changes:
+      bugfixes:
+      - Allow OSPF areas to be updated by description without resupplying the area
+        ID.
+      - Match equivalent IPv6 spellings when selecting a BGP next hop or a BGP neighbor's
+        update-source virtual IP.
+      - Preserve omitted FRR settings when updating existing objects.
+    fragments:
+    - ipv6_peer_references.yml
+    - preserve-omitted-options.yml
+    release_date: '2026-12-15'

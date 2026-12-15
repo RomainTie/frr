@@ -4,6 +4,16 @@ Pfsensible.frr Release Notes
 
 .. contents:: Topics
 
+v0.2.1
+======
+
+Bugfixes
+--------
+
+- Allow OSPF areas to be updated by description without resupplying the area ID.
+- Match equivalent IPv6 spellings when selecting a BGP next hop or a BGP neighbor's update-source virtual IP.
+- Preserve omitted FRR settings when updating existing objects.
+
 v0.2.0
 ======
 

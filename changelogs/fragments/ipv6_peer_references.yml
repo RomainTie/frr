@@ -1,2 +1,0 @@
-bugfixes:
-  - Match equivalent IPv6 spellings when selecting a BGP next hop or a BGP neighbor's update-source virtual IP.
